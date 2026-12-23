@@ -39,13 +39,14 @@ const invite=()=>online&&/^#join=[A-Z2-9]{8}$/i.test(location.hash)?location.has
 let step=1,walkCode=invite()
 mode=online?(walkCode?2:null):0
 const accessNote=location.hostname?.endsWith('.chatgpt.site')?'<div class="notice"><b>Private preview</b><br>Only the owner can open this site right now. Friends need site access before a link or code will work. To play together today, choose <b>One phone</b>.</div>':''
+let account=null,accountMessage='',accountBusy=false,googleReady=false
 let atIntro=!walkCode
 function titleScreen(show){
  atIntro=show
  $('credits').hidden=$('hero').hidden=!show
  $('nav').hidden=page.hidden=show
  $('fresh').hidden=!g||!!g.code
- $('enter').textContent=g?(over()?'View results':'Resume walk'):'Get started'
+ $('enter').textContent=g?(over()?'View results':'Resume walk'):googleReady&&!account?'Continue as guest':'Get started'
 }
 function freshStart(){
  pop('Start a new walk?', '<p>Your current one-phone walk will end. Its finds will be saved in your journal.</p><button class=primary onclick="archive()">Save and start over</button><button class=link onclick="modal.close()">Keep current walk</button>')
@@ -129,8 +130,14 @@ function updatePlayer(input,i){
  remove.setAttribute('aria-label',remove.title)
  }
 }
-function friends(){pop('Friends','<p>Save nicknames on this device. Adding a friend here does not invite them or grant site access.</p><form class="line player-row" onsubmit="addFriend(event)"><input id="pal" aria-label="Nickname" placeholder="Nickname" maxlength=30 required><button type="submit" class="add-friend" aria-label="Add friend" title="Add friend"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button></form>'+pals.map((n,i)=>`<div class="line item player-row"><b>${esc(n)}</b>${g||mode===null||step!==(mode===2?2:1)?'':`<button onclick="pick(${i})">Select</button>`}${removeButton(n,`pals.splice(${i},1);put('friends',pals);friends()`)}</div>`).join(''))}
-function addFriend(e){e.preventDefault();let n=$('pal').value.trim();if(!n||pals.some(p=>p.toLowerCase()===n.toLowerCase()))return msg('Choose a new nickname.');pals.push(n);put('friends',pals);friends()}
+function friends(){pop('Friends','<p>Save nicknames '+(account?'in your account':'on this device')+'. Adding a friend here does not invite them or grant site access.</p><form class="line player-row" onsubmit="addFriend(event)"><input id="pal" aria-label="Nickname" placeholder="Nickname" maxlength=30 required><button type="submit" class="add-friend" aria-label="Add friend" title="Add friend"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button></form>'+pals.map((n,i)=>`<div class="line item player-row"><b>${esc(n)}</b>${g||mode===null||step!==(mode===2?2:1)?'':`<button onclick="pick(${i})">Select</button>`}${removeButton(n,`removeFriend(${i})`)}</div>`).join(''))}
+function removeFriend(i){
+ const next=pals.filter((_,index)=>index!==i)
+ saveCollection('friends',next)
+ pals=next
+ friends()
+}
+function addFriend(e){e.preventDefault();let n=$('pal').value.trim();if(!n||pals.some(p=>p.toLowerCase()===n.toLowerCase()))return msg('Choose a new nickname.');const next=[...pals,n];saveCollection('friends',next);pals=next;friends()}
 function pick(i){if(mode)names[0]=pals[i];else if(!names.includes(pals[i])){let j=names.indexOf('');if(j<0)names.push(pals[i]);else names[j]=pals[i]}modal.close();home()}
 const backButton=(fn,label='Back')=>`<button type="button" class="back-button" onclick="${fn}"><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>${label}</button>`
 const button=(title,fn,on=false)=>`<button type="button" class="${on?'active':''}" onclick="${fn}">${esc(title)}</button>`
@@ -244,9 +251,10 @@ const over=()=>g.end&&g.end<=Date.now()+offset
 function clock(){if(atIntro){if(g&&over())$('enter').textContent='View results';return}if(!$('clock'))return;let t=Math.ceil((g.end-Date.now()-offset)/1000);if(t<=0)return render();$('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 function entries(list,edit=false){return list.map(f=>`<div class="line item">${load(f.id,'')?`<img class=photo alt="Find" src="${load(f.id,'')}">`:''}<div style="flex:1"><b>${esc(f.name)}</b><br><small>${esc(f.team??g.teams[f.i])} · ${cats[f.cat]}<br>${f.points?'Player checked · '+esc(f.source):'Needs ID'}</small></div><b>${f.points} ${f.points===1?'pt':'pts'}</b>${edit&&(!g.code||g.me===f.i)?button('Edit',"entry('"+f.id+"')"):''}</div>`).join('')||'<p>No discoveries yet.</p>'}
 function journal(){
- pop('Field journal',`<button class="choice active" onclick="myWalks()"><strong>My Walks →</strong><span>View saved walks, scores and discoveries</span></button>
- <p>Saved in this browser. Clearing site data removes your collection.</p>
+ pop('Field journal',`<section class=account hidden></section><button class="choice active" onclick="myWalks()"><strong>My Walks →</strong><span>View saved walks, scores and discoveries</span></button>
+ ${account?'':'<p>Guest discoveries stay in this browser. Clearing site data removes them.</p>'}
  <h3>All discoveries</h3>`+entries([...(g?.finds||[]),...walks.flatMap(w=>w.finds),...historyList]))
+ paintAccount()
 }
 function scores(w){
  return w.teams.map((n,i)=>({n,sum:w.finds.filter(f=>f.i===i).reduce((a,f)=>a+f.points,0)})).sort((a,b)=>b.sum-a.sum)
@@ -477,7 +485,7 @@ function archive(){
  const walk={started:g.started,ended,minutes:g.minutes,teams:g.teams,group:!!g.code,
  partial:!!g.code&&(g.expired||g.now<g.end),finds:g.finds.map(f=>({...f,team:g.teams[f.i]}))}
  const next=[walk,...walks]
- put('walks',next)
+ saveCollection('walks',next)
  walks=next
  }
  put('current',null)
@@ -500,3 +508,137 @@ setInterval(()=>{
 if(online&&document.addEventListener)document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
 poll()
 if(hosted&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
+
+// Account journals are separate from guest data and from the live multiplayer room.
+
+const accountKey=id=>'account-'+id
+const guestJournal=()=>({friends:load('friends',[]),walks:load('walks',[]),history:load('history',[])})
+function showCollection(data){
+ pals=data.friends
+ walks=data.walks
+ historyList=data.history
+}
+function mergeJournals(local,remote,removed=[]){
+ const unique=(items,id)=>Array.from(new Map(items.map(item=>[id(item),item])).values())
+ return {
+  friends:unique([...remote.friends,...local.friends],n=>n.toLowerCase()).filter(n=>!removed.includes(n.toLowerCase())),
+  walks:unique([...remote.walks,...local.walks],w=>JSON.stringify([w.started,w.ended,w.teams,w.finds.map(f=>f.id)])).sort((a,b)=>b.ended-a.ended),
+  history:unique([...remote.history,...local.history],f=>f.id)
+ }
+}
+async function accountRequest(action,fields={}){
+ const res=await fetch('/api/account',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...fields}),signal:AbortSignal.timeout(15000)})
+ const data=await res.json()
+ if(!res.ok)throw new Error(data.error||'Could not reach your account.')
+ return data
+}
+function saveCollection(key,value){
+ if(!account)return put(key,value)
+ const snapshot={friends:pals,walks,history:historyList,[key]:value}
+ const removed=key==='friends'?[...new Set([...account.removed,...account.journal.friends.map(n=>n.toLowerCase())])].filter(n=>!value.some(v=>v.toLowerCase()===n)):account.removed
+ const next={...account,journal:snapshot,removed,dirty:true}
+ put(accountKey(account.accountId),next)
+ account=next
+ accountMessage='Saved on this device. Sync pending.'
+ queueMicrotask(()=>syncAccount())
+}
+function accountPanel(){
+ if(!account)return '<div class="google-button"></div><small>Sync saved walks and friends across devices. Photos stay here.</small>'
+ const guest=guestJournal()
+ return `<strong>${esc(account.email)}</strong><br><small>Photos stay on this device.</small>
+ <div><button class="link" onclick="syncAccount(true)">Sync now</button>
+ <button class="link" onclick="signOut()">Sign out</button></div>
+ ${guest.friends.length||guest.walks.length||guest.history.length?'<button onclick="importGuest()">Copy guest walks and friends to this account</button>':''}`
+}
+function paintAccount(){
+ if(!googleReady&&!account){if(typeof document.querySelectorAll==='function')for(const el of document.querySelectorAll('.account'))el.hidden=true;return}
+ for(const el of document.querySelectorAll('.account')){
+  el.hidden=false
+  el.innerHTML=accountPanel()+'<div role="status" class="account-status"></div>'
+  if(!account)google.accounts.id.renderButton(el.querySelector('.google-button'),{theme:'outline',size:'large',text:'continue_with',width:Math.min(300,window.innerWidth-72)})
+ }
+ for(const el of document.querySelectorAll('.account-status'))el.textContent=accountMessage
+ if(!g)$('enter').textContent=account?'Get started':'Continue as guest'
+}
+function importGuest(){
+ if(!account||accountBusy)return
+ pop('Copy guest journal?',`<p>Copy this browser’s guest walks, discoveries and friend nicknames to ${esc(account.email)}? Your guest copy will remain on this device. Photos stay here.</p><button class="primary" onclick="confirmImport()">Copy to my account</button>${backButton('journal()')}`)
+}
+function confirmImport(){
+ if(!account||accountBusy)return
+ const merged=mergeJournals(guestJournal(),account.journal)
+ const next={...account,journal:merged,dirty:true,removed:account.removed.filter(n=>!merged.friends.some(v=>v.toLowerCase()===n))}
+ try{put(accountKey(account.accountId),next)}catch{return msg('Browser storage is full. Nothing was copied.')}
+ account=next
+ showCollection(merged)
+ journal()
+ syncAccount()
+}
+async function syncAccount(refresh=false){
+ if(!account||accountBusy||(!account.dirty&&!refresh))return
+ accountBusy=true
+ try{
+  const remote=await accountRequest('status')
+  if(remote.accountId!==account.accountId)throw Error('Sign in again to sync this account.')
+  const current=account
+  const journal=current.dirty?mergeJournals(current.journal,remote.journal,current.removed):remote.journal
+  if(current.dirty)await accountRequest('save',{accountId:current.accountId,version:remote.version,journal})
+  if(account===current){
+   const next={...current,journal,dirty:false,removed:[]}
+   put(accountKey(next.accountId),next)
+   account=next
+   showCollection(journal)
+   accountMessage='Journal and friends synced.'
+   if(modal.open&&modal.querySelector('.account'))journal()
+  }else queueMicrotask(()=>syncAccount())
+ }catch(e){accountMessage='Sync paused. '+e.message}
+ finally{accountBusy=false;paintAccount()}
+}
+async function enterAccount(credential){
+ if(accountBusy)return
+ accountBusy=true
+ try{
+  const result=await accountRequest(credential?'login':'status',credential?{credential}:{})
+  if(result.accountId){
+   const cached=load(accountKey(result.accountId),null)
+   account=cached?.dirty?cached:{accountId:result.accountId,email:result.email,journal:result.journal,removed:[],dirty:false}
+   showCollection(account.journal)
+   accountMessage=account.dirty?'Sync pending.':'Journal and friends synced.'
+   if(modal.open&&modal.querySelector('.account'))journal()
+   if(credential&&atIntro){resumeWalk();if(guestJournal().friends.length||guestJournal().walks.length||guestJournal().history.length)journal()}
+  }
+  if(!googleReady&&result.clientId){
+   const script=document.createElement('script')
+   script.src='https://accounts.google.com/gsi/client'
+   script.onload=()=>{
+    google.accounts.id.initialize({client_id:result.clientId,callback:response=>enterAccount(response.credential)})
+    googleReady=true
+    paintAccount()
+   }
+   script.onerror=()=>{if(!account)msg('Google sign-in could not load. You can still play as a guest.')}
+   document.head.append(script)
+  }
+ }catch(e){if(credential)accountMessage='Sign-in failed. '+e.message}
+ finally{accountBusy=false;paintAccount();if(account?.dirty)syncAccount()}
+}
+async function signOut(){
+ if(!account)return
+ if(accountBusy)return msg('Please wait for sync to finish, then sign out.')
+ accountBusy=true
+ try{
+  await accountRequest('logout')
+  if(googleReady)google.accounts.id.disableAutoSelect()
+  if(!account.dirty)localStorage.removeItem('woods-'+accountKey(account.accountId))
+  account=null
+  accountMessage=''
+  showCollection(guestJournal())
+  if(modal.open)journal()
+  paintAccount()
+ }catch{msg('Sign-out failed. Check your connection and try again.')}
+ finally{accountBusy=false}
+}
+if(!vercelGame&&document.querySelector)document.querySelector('.privacy')?.remove()
+if(vercelGame&&typeof fetch==='function'){
+ enterAccount()
+ window.addEventListener('online',()=>syncAccount(true))
+}

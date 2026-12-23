@@ -179,3 +179,41 @@ assert.doesNotMatch(elements.modal.innerHTML,/Robin/)
 again('journal()')
 assert.match(elements.modal.innerHTML,/Wren.*Robin/s)
 console.log('Walk history, partial scores and older discoveries passed')
+
+const {default:accountApi,validJournal}=await import('./api/account.js')
+const guest={friends:['Robin'],walks:[],history:[]}
+assert.ok(validJournal(guest))
+assert.equal(validJournal({...guest,walks:[{teams:[]}]}),false)
+const response={setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
+const request={method:'POST',headers:{host:'example.org',origin:'https://example.org','content-type':'application/json'},body:{action:'login',credential:'invalid'}}
+await accountApi(request,response)
+assert.equal(response.code,401)
+await accountApi({...request,headers:{...request.headers,origin:'https://other.example.org'}},response)
+assert.equal(response.code,403)
+const local=new Map([['woods-friends',JSON.stringify(guest.friends)]])
+const sandbox={...context,document:{...context.document,querySelectorAll:()=>[]},queueMicrotask,
+ localStorage:{getItem:k=>local.get(k),setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)}}
+const acct=s=>runInNewContext(s,sandbox)
+acct(readFileSync('app.js','utf8'))
+elements.modal.open=false
+let cloud={friends:['Sam'],walks:[],history:[]}
+sandbox.requestStub=async(action,fields)=>{
+ if(action==='save'){cloud=structuredClone(fields.journal);return {}}
+ return {accountId:'test',email:'test@example.org',journal:structuredClone(cloud)}
+}
+await acct('accountRequest=requestStub;enterAccount()')
+assert.equal(acct("pals.join()"),'Sam')
+acct('confirmImport()')
+await new Promise(resolve=>setImmediate(resolve))
+assert.equal(cloud.friends.join(),'Sam,Robin')
+acct("accountRequest=async()=>{throw Error('Offline')};removeFriend(0)")
+await new Promise(resolve=>setImmediate(resolve))
+assert.ok(acct('account.dirty'))
+assert.equal(cloud.friends.join(),'Sam,Robin')
+cloud.friends.push('Alex')
+await acct('accountRequest=requestStub;syncAccount()')
+assert.equal(cloud.friends.join(),'Robin,Alex')
+await acct('signOut()')
+assert.equal(acct('pals.join()'),'Robin')
+assert.equal(acct('account'),null)
+console.log('Login rejection, guest isolation, import, offline retry, friend merge and logout passed')
