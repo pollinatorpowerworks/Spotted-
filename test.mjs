@@ -140,7 +140,7 @@ const preview=readFileSync('spotted-ppw-aces.png')
 assert.equal(preview.readUInt32BE(16),1200)
 assert.equal(preview.readUInt32BE(20),630)
 for(const tag of ['property="og:image"','name="twitter:image"']){
- assert.ok(rootPage.includes(tag+' content="https://spotted-mauve.vercel.app/spotted-ppw-aces.png"'))
+ assert.ok(rootPage.includes(tag+' content="https://spotted-xi-two.vercel.app/spotted-ppw-aces.png"'))
 }
 const ico=readFileSync('favicon.ico')
 assert.equal(ico.readUInt16LE(2),1)
