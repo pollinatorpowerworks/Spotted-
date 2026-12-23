@@ -536,7 +536,9 @@ function saveCollection(key,value){
  if(!account)return put(key,value)
  const snapshot={friends:pals,walks,history:historyList,[key]:value}
  const removed=key==='friends'?[...new Set([...account.removed,...account.journal.friends.map(n=>n.toLowerCase())])].filter(n=>!value.some(v=>v.toLowerCase()===n)):account.removed
- const next={...account,journal:snapshot,removed,dirty:true}
+ // Only upload newly added names so an older device cannot undo a remote deletion.
+ const added=snapshot.friends.filter(n=>!account.added||account.added.includes(n)||!account.journal.friends.includes(n))
+ const next={...account,journal:snapshot,removed,added,dirty:true}
  put(accountKey(account.accountId),next)
  account=next
  accountMessage='Saved on this device. Sync pending.'
@@ -566,8 +568,10 @@ function importGuest(){
 }
 function confirmImport(){
  if(!account||accountBusy)return
- const merged=mergeJournals(guestJournal(),account.journal)
- const next={...account,journal:merged,dirty:true,removed:account.removed.filter(n=>!merged.friends.some(v=>v.toLowerCase()===n))}
+ const guest=guestJournal()
+ const merged=mergeJournals(guest,account.journal)
+ const added=[...new Set([...(account.added??account.journal.friends),...guest.friends])]
+ const next={...account,journal:merged,added,dirty:true,removed:account.removed.filter(n=>!merged.friends.some(v=>v.toLowerCase()===n))}
  try{put(accountKey(account.accountId),next)}catch{return msg('Browser storage is full. Nothing was copied.')}
  account=next
  showCollection(merged)
@@ -581,13 +585,14 @@ async function syncAccount(refresh=false){
   const remote=await accountRequest('status')
   if(remote.accountId!==account.accountId)throw Error('Sign in again to sync this account.')
   const current=account
-  const journal=current.dirty?mergeJournals(current.journal,remote.journal,current.removed):remote.journal
-  if(current.dirty)await accountRequest('save',{accountId:current.accountId,version:remote.version,journal})
+  const pending={...current.journal,friends:current.added??current.journal.friends}
+  const synced=current.dirty?mergeJournals(pending,remote.journal,current.removed):remote.journal
+  if(current.dirty)await accountRequest('save',{accountId:current.accountId,version:remote.version,journal:synced})
   if(account===current){
-   const next={...current,journal,dirty:false,removed:[]}
+   const next={...current,journal:synced,dirty:false,removed:[],added:[]}
    put(accountKey(next.accountId),next)
    account=next
-   showCollection(journal)
+   showCollection(synced)
    accountMessage='Journal and friends synced.'
    if(modal.open&&modal.querySelector('.account'))journal()
   }else queueMicrotask(()=>syncAccount())
@@ -601,7 +606,7 @@ async function enterAccount(credential){
   const result=await accountRequest(credential?'login':'status',credential?{credential}:{})
   if(result.accountId){
    const cached=load(accountKey(result.accountId),null)
-   account=cached?.dirty?cached:{accountId:result.accountId,email:result.email,journal:result.journal,removed:[],dirty:false}
+   account=cached?.dirty?cached:{accountId:result.accountId,email:result.email,journal:result.journal,removed:[],added:[],dirty:false}
    showCollection(account.journal)
    accountMessage=account.dirty?'Sync pending.':'Journal and friends synced.'
    if(modal.open&&modal.querySelector('.account'))journal()
