@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Spotted! A songbird among pines">
+<defs><clipPath id="round"><circle cx="50" cy="50" r="47"/></clipPath></defs>
+<g clip-path="url(#round)">
+<path fill="#ffdda0" d="M0 0H100V100H0Z"/>
+<circle cx="66" cy="33" r="21" fill="#fff5cc"/>
+<path fill="#e8a15e" d="M0 46 30 37 61 60 100 34V100H0Z"/>
+<path fill="#467264" d="M12 30 3 51H7L-4 68H3L-9 87H33L22 67H28L17 51H21ZM87 38 78 57H82L71 74H76L65 90H108L99 75H104L94 57H97Z"/>
+<path fill="#123e32" d="M31 9 19 36H24L12 56H19L4 78H28V94H35V78H55L43 58H50L38 36H43Z"/>
+<path fill="#163e34" d="M0 75Q32 67 54 79Q71 84 100 66V101H0Z"/>
+<path stroke="#143e32" stroke-width="3.5" fill="none" d="M30 80Q57 64 88 68M62 68V58M69 68 66 58"/>
+<path fill="#153c32" d="M70 35 85 39 72 44 56 59 39 67 50 48Z"/>
+<path fill="#ba4019" d="M45 54 56 36Q60 24 70 29Q77 32 75 42Q77 54 67 61Q54 65 45 54Z"/>
+<path fill="#193e32" d="M42 56Q53 37 67 44Q61 58 42 56Z"/>
+<circle cx="69" cy="35.5" r="3.1" fill="#fff8da"/><circle cx="69.5" cy="35.5" r="1.75" fill="#112e26"/>
+</g><circle cx="50" cy="50" r="47" fill="none" stroke="#153e34" stroke-width="5"/>
+</svg>
